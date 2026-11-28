@@ -1,4 +1,5 @@
 import { SimClock } from './clock';
+import { DmxLink, LinkMode } from './dmxLink';
 import { CueEngine, ExpandedSheet, SparseSheet } from './engines';
 import { applyMaster, sampleTransition, Transition, transitionProgress } from './fade';
 import { diffResolved, ImpactItem } from './impact';
@@ -13,6 +14,7 @@ import {
   Project,
   ResolvedCue,
 } from './types';
+import { DmxBinding } from './dmx';
 
 /** 一次调用的完整记录：时刻、目标、来源快照，随工程 JSON 导出 */
 export interface RecallEntry {
@@ -85,6 +87,8 @@ export class Workbench {
   impact: ImpactReport | null = null;
   /** 编辑后尚未再次调用的提示（播放编辑只待下次采用） */
   readonly dirtyCueIds = new Set<string>();
+  /** 本地虚拟 DMX 适配器链路（发送端 + 接收端 + 回执/代次/基线） */
+  readonly dmx = new DmxLink();
   onPersist: ((p: Project) => void) | null = null;
 
   private frameSeq = 0;
@@ -154,6 +158,8 @@ export class Workbench {
     this.lastRecall = null;
     this.impact = null;
     this.dirtyCueIds.clear();
+    // 重开工程 = 接收端重启：清空 512 槽与已确认代次，先恢复整帧才能再同步
+    this.dmx.resetForNewProject();
     this.clock.pause();
     this.clock.seek(p.simTimeMs || 0);
     this.recordFrame(label);
@@ -221,6 +227,76 @@ export class Workbench {
       base: out[f.id],
       display: applyMaster(out[f.id], this.master),
     }));
+  }
+
+  // ---- 本地虚拟 DMX 适配器 ----
+  /** 送入适配器的逻辑状态 = 引擎当前输出（基础值，不含总控；总控仅缩放屏幕显示） */
+  dmxState(): Record<string, FixtureState> {
+    return this.currentOutput();
+  }
+
+  dmxSetMode(mode: LinkMode): void {
+    this.dmx.mode = mode;
+    this.emit();
+  }
+
+  /** 按当前模式发送一次舞台输出；返回 null 表示该笔被故意丢弃（无回执） */
+  dmxPush(reason = '舞台输出更新') {
+    const r = this.dmx.push(this.dmxState(), reason);
+    this.emit();
+    return r;
+  }
+
+  /** 失步/重启/改地址后显式整帧再同步 */
+  dmxResync(reason = '整帧再同步') {
+    const r = this.dmx.resyncFull(this.dmxState(), reason);
+    this.emit();
+    return r;
+  }
+
+  /** 强制发区间（演示基线不符被接收端拒绝并要求整帧） */
+  dmxPushRangeRaw() {
+    const r = this.dmx.pushRangeRaw(this.dmxState());
+    this.emit();
+    return r;
+  }
+
+  dmxVerify() {
+    return this.dmx.verify(this.dmxState());
+  }
+
+  dmxBenchmark(mode: LinkMode) {
+    return this.dmx.benchmark(mode);
+  }
+
+  /** 改地址：校验通过才替换并提升接线版本，返回校验问题（空数组=成功） */
+  dmxReplacePatch(bindings: DmxBinding[]) {
+    const issues = this.dmx.replacePatch(bindings);
+    this.emit();
+    return issues;
+  }
+
+  dmxArmDrop(): void {
+    this.dmx.armDropNext();
+    this.emit();
+  }
+  dmxArmDuplicate(): void {
+    this.dmx.armDuplicateNext();
+    this.emit();
+  }
+  dmxRestartReceiver(): void {
+    this.dmx.restartReceiver();
+    this.emit();
+  }
+  dmxLateOldPatch() {
+    const r = this.dmx.simulateLateOldPatchMessage();
+    this.emit();
+    return r;
+  }
+  dmxResendLast() {
+    const r = this.dmx.resendLast();
+    this.emit();
+    return r;
   }
 
   // ---- 调用（任意跳转）----
@@ -445,6 +521,34 @@ export class Workbench {
       recallLog: this.recallLog,
       storageCost: { expanded: this.expanded.stats(), sparse: this.sparse.stats() },
       enginesConsistent: this.consistencyCheck(),
+      dmx: this.exportDmx(),
+    };
+  }
+
+  /** DMX 适配器快照：接线版本、确认代次、期望/接收槽、回执与载荷记账（随工程导出核对） */
+  exportDmx(): Record<string, unknown> {
+    const state = this.dmxState();
+    const verify = this.dmx.verify(state);
+    return {
+      patch: structuredClone(this.dmx.patch),
+      mode: this.dmx.mode,
+      phase: this.dmx.getPhase(),
+      senderGeneration: this.dmx.getGeneration(),
+      confirmedGeneration: this.dmx.confirmedGeneration(),
+      receiverPatchVersion: this.dmx.adapter.currentPatchVersion(),
+      expectedUniverse: this.dmx.expectedUniverse(),
+      receiverUniverse: this.dmx.adapter.snapshot(),
+      verify,
+      appliedHistory: this.dmx.adapter.appliedKinds(),
+      receipts: structuredClone(this.dmx.adapter.receipts),
+      wireAccounting: {
+        messagesSent: this.dmx.messagesSent,
+        fullFramesSent: this.dmx.fullFramesSent,
+        rangeMessagesSent: this.dmx.rangeMessagesSent,
+        channelPayloadBytes: this.dmx.channelPayloadTotal,
+        headerBytes: this.dmx.headerTotal,
+        wireBytes: this.dmx.wireTotal,
+      },
     };
   }
 

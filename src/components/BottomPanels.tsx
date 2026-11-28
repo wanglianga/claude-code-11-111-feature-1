@@ -4,8 +4,9 @@ import { describeSource } from '../domain/impact';
 import { ATTR_LABEL, ATTRS, AttrSource, ResolvedCue } from '../domain/types';
 import { Workbench } from '../domain/workbench';
 import { download } from '../util/download';
+import { DmxPanel } from './dmx/DmxPanel';
 
-type TabKey = 'provenance' | 'recalls' | 'frames' | 'cost' | 'impact';
+type TabKey = 'provenance' | 'recalls' | 'frames' | 'cost' | 'impact' | 'dmx';
 
 export function BottomPanels({ wb }: { wb: Workbench }) {
   const [tab, setTab] = useState<TabKey>('provenance');
@@ -15,6 +16,7 @@ export function BottomPanels({ wb }: { wb: Workbench }) {
     ['frames', '帧记录'],
     ['cost', '存储代价'],
     ['impact', '影响报告'],
+    ['dmx', 'DMX 虚拟适配器'],
   ];
   return (
     <section className="panel bottom">
@@ -33,6 +35,7 @@ export function BottomPanels({ wb }: { wb: Workbench }) {
       {tab === 'frames' && <FramesPanel wb={wb} />}
       {tab === 'cost' && <CostPanel wb={wb} />}
       {tab === 'impact' && <ImpactPanel wb={wb} />}
+      {tab === 'dmx' && <DmxPanel wb={wb} />}
     </section>
   );
 }

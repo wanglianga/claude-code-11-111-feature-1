@@ -348,3 +348,63 @@ th {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- DMX 虚拟适配器 ---- */
+.dmx-four,
+.dmx-receipts,
+.patch-table,
+.encode-samples,
+.bench-table {
+  font-size: 12.5px;
+}
+.dmx-four td.cfg {
+  text-align: left;
+  white-space: nowrap;
+}
+.dmx-log {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid #1d2540;
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin-bottom: 10px;
+}
+.dmx-log .log-row {
+  gap: 10px;
+}
+.issue-box {
+  background: #2a1416;
+  border: 1px solid #6e2f33;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+.issue-box ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+tr.row-bad {
+  background: #2a1416;
+}
+.encode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.encode-card {
+  border: 1px solid #1d2540;
+  border-radius: 10px;
+  padding: 12px;
+  background: #10172a;
+}
+.encode-out td {
+  text-align: left;
+}
+.bench-table td:first-child {
+  text-align: left;
+}
+@media (max-width: 900px) {
+  .encode-grid {
+    grid-template-columns: 1fr;
+  }
+}
